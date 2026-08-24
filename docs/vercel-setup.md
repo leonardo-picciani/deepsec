@@ -214,6 +214,60 @@ default API version if needed.
 Interactive `npx deepsec init` offers this as option 6, "Microsoft Azure AI
 Foundry".
 
+### Google Vertex AI
+
+Vertex is a fifth `--model-auth` mode of its own (`vertex`, not `custom`),
+because auth is [Application Default
+Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc)
+(gcloud/service-account), not a single bearer token — there's no credential
+to broker into a Sandbox worker, so this route only runs `process`/
+`revalidate` locally for now.
+
+Prerequisite either way: `gcloud auth application-default login`, or
+`GOOGLE_APPLICATION_CREDENTIALS` pointing at a service-account key file.
+
+**Claude on Vertex** (`--agent claude`) uses the Claude Agent SDK's native
+Vertex support:
+
+```bash
+npx deepsec init \
+  --agent claude \
+  --model claude-opus-4-8 \
+  --model-auth vertex \
+  --ai-provider anthropic-vertex \
+  --vertex-project my-gcp-project \
+  --vertex-region us-east5
+```
+
+This sets `CLAUDE_CODE_USE_VERTEX=1`, `ANTHROPIC_VERTEX_PROJECT_ID`, and
+`CLOUD_ML_REGION` for the Claude subprocess. Requires Claude enabled in your
+project's Vertex Model Garden. `--vertex-project`/`--vertex-region` can be
+omitted if `ANTHROPIC_VERTEX_PROJECT_ID`/`CLOUD_ML_REGION` are already
+exported.
+
+**Gemini on Vertex** (`--agent pi`) uses Pi's built-in `google-vertex`
+provider, the same way the Azure preset above uses `azure-openai-responses`:
+
+```bash
+npx deepsec init \
+  --agent pi \
+  --model google-vertex/gemini-2.5-pro \
+  --model-auth vertex \
+  --ai-provider google-vertex \
+  --vertex-project my-gcp-project \
+  --vertex-region us-central1
+```
+
+Pick a model id from Pi's built-in `google-vertex` catalog (`gemini-2.5-pro`,
+`gemini-3.5-flash`, etc.) — run `pi --list-models` or check
+`@earendil-works/pi-ai`'s `google-vertex.models.ts` for the current set.
+`gemini-2.5-flash-lite` currently 400s with an off-by-one `maxOutputTokens`
+value in Pi's shipped catalog (a Pi bug, not a deepsec one); `gemini-2.5-pro`
+and other models are unaffected — verified end-to-end against
+`fixtures/vulnerable-app`.
+
+Interactive `npx deepsec init` offers these as options 7 and 8.
+
 ## Credential brokering in Sandbox
 
 Deepsec resolves the real model credential on the host. A worker receives a
@@ -229,10 +283,10 @@ A loopback local model server is host-local by construction and has no
 Sandbox-reachable egress host to broker — run `process`/`revalidate` locally
 when using one, or put a reachable HTTPS endpoint in front of it first.
 
-Deepsec resolves the real model credential on the host. A worker receives a
-fixed placeholder environment value and an egress policy limited to the
-selected model host. The Sandbox network transform replaces the placeholder
-header at egress; repository-controlled commands cannot read the real token.
+Vertex routes (Claude or Gemini) are rejected outright in Sandbox — ADC/gcloud
+credentials are host-local with nothing to broker, so `sandbox`/`sandbox-all`
+fail fast with an actionable error instead of running with no auth. Run
+`process`/`revalidate` locally for Vertex.
 
 This works for Gateway, direct OpenAI/Anthropic, and custom Pi routes. The
 broker descriptor is kept in memory and is not written to detached-run state.

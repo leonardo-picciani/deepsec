@@ -60,4 +60,51 @@ describe("modelRouteFromCli", () => {
       modelRouteFromCli({ ...base, aiCredentialHeader: "x-api-key" }).credentialHeader,
     ).toEqual({ name: "x-api-key", scheme: "raw" });
   });
+
+  it("infers the vertex provider from --agent when --ai-provider is omitted", () => {
+    expect(
+      modelRouteFromCli({
+        modelAuth: "vertex",
+        agent: "claude",
+        vertexProject: "p",
+        vertexRegion: "r",
+      }),
+    ).toEqual({
+      mode: "vertex",
+      provider: "anthropic-vertex",
+      apiKeyEnv: "ANTHROPIC_VERTEX_PROJECT_ID",
+      vertexProject: "p",
+      vertexRegion: "r",
+    });
+    expect(
+      modelRouteFromCli({ modelAuth: "vertex", agent: "pi", vertexProject: "p", vertexRegion: "r" }),
+    ).toEqual({
+      mode: "vertex",
+      provider: "google-vertex",
+      apiKeyEnv: "GOOGLE_CLOUD_PROJECT",
+      vertexProject: "p",
+      vertexRegion: "r",
+    });
+  });
+
+  it("requires a resolvable vertex provider", () => {
+    expect(() => modelRouteFromCli({ modelAuth: "vertex" })).toThrow(
+      /requires --ai-provider anthropic-vertex or google-vertex/,
+    );
+    expect(() => modelRouteFromCli({ modelAuth: "vertex", aiProvider: "openai" })).toThrow(
+      /requires --ai-provider anthropic-vertex or google-vertex/,
+    );
+  });
+
+  it("lets --vertex-project/--vertex-region be omitted for later env fallback", () => {
+    expect(
+      modelRouteFromCli({ modelAuth: "vertex", aiProvider: "google-vertex" }),
+    ).toEqual({
+      mode: "vertex",
+      provider: "google-vertex",
+      apiKeyEnv: "GOOGLE_CLOUD_PROJECT",
+      vertexProject: undefined,
+      vertexRegion: undefined,
+    });
+  });
 });

@@ -1,7 +1,11 @@
 import { getVercelOidcToken } from "@vercel/oidc";
 
-export type ModelAuthMode = "gateway" | "direct" | "custom" | "local";
+export type ModelAuthMode = "gateway" | "direct" | "custom" | "local" | "vertex";
 export type CredentialHeaderScheme = "bearer" | "raw";
+/** vertex mode only: "anthropic-vertex" drives --agent claude via the
+ * Claude Agent SDK's native Vertex support; "google-vertex" drives
+ * --agent pi via @earendil-works/pi-ai's built-in google-vertex provider. */
+export type VertexProvider = "anthropic-vertex" | "google-vertex";
 
 export interface ModelRoute {
   mode: ModelAuthMode;
@@ -13,6 +17,15 @@ export interface ModelRoute {
   /** Backward-compatible flat spelling used by early config scaffolds. */
   authHeader?: string;
   authScheme?: CredentialHeaderScheme;
+  /**
+   * vertex mode only. Both fall back to the provider's own ambient env
+   * vars when omitted (ANTHROPIC_VERTEX_PROJECT_ID/CLOUD_ML_REGION for
+   * anthropic-vertex, GOOGLE_CLOUD_PROJECT/GOOGLE_CLOUD_LOCATION for
+   * google-vertex) — so a route with neither set still resolves as long
+   * as those are exported.
+   */
+  vertexProject?: string;
+  vertexRegion?: string;
 }
 
 export interface BrokeredModelCredential {
@@ -36,6 +49,9 @@ export interface ResolveModelRouteOptions {
   getOidcToken?: typeof getVercelOidcToken;
   vercelTeam?: string;
   vercelProject?: string;
+  /** Set by Sandbox commands. Vertex routes have no brokerable credential
+   * (auth is ADC/gcloud-based, host-local) and are rejected in this mode. */
+  inSandbox?: boolean;
 }
 
 const GATEWAY_HOST = "ai-gateway.vercel.sh";
@@ -89,6 +105,12 @@ export function modelRouteCompatibilityError(
   if (route.mode === "direct" && route.provider === "openai" && agentType === "claude-agent-sdk") {
     return "Direct OpenAI credentials are not compatible with --agent claude";
   }
+  if (route.mode === "vertex" && route.provider === "anthropic-vertex" && agentType !== "claude-agent-sdk") {
+    return `anthropic-vertex model routes require --agent claude (received ${agentType})`;
+  }
+  if (route.mode === "vertex" && route.provider === "google-vertex" && agentType !== "pi") {
+    return `google-vertex model routes require --agent pi (received ${agentType})`;
+  }
   return undefined;
 }
 
@@ -119,6 +141,59 @@ export async function resolveModelRoute(
     throw new Error(
       "Local-subscription model routes rely on machine-wide agent logins and have no brokered credential",
     );
+  }
+
+  if (route.mode === "vertex") {
+    if (options.inSandbox) {
+      throw new Error(
+        "Vertex model routes rely on host-local ADC/gcloud credentials and are not yet " +
+          "supported in Vercel Sandbox; run process/revalidate locally instead.",
+      );
+    }
+    const isAnthropic = route.provider === "anthropic-vertex";
+    if (!isAnthropic && route.provider !== "google-vertex") {
+      throw new Error(`Unsupported vertex model provider: ${route.provider}`);
+    }
+    const project = isAnthropic
+      ? (route.vertexProject ?? env.ANTHROPIC_VERTEX_PROJECT_ID ?? env.GOOGLE_CLOUD_PROJECT)
+      : (route.vertexProject ?? env.GOOGLE_CLOUD_PROJECT ?? env.GCLOUD_PROJECT);
+    const region = isAnthropic
+      ? (route.vertexRegion ?? env.CLOUD_ML_REGION ?? env.GOOGLE_CLOUD_LOCATION)
+      : (route.vertexRegion ?? env.GOOGLE_CLOUD_LOCATION);
+    const projectVar = isAnthropic ? "ANTHROPIC_VERTEX_PROJECT_ID" : "GOOGLE_CLOUD_PROJECT";
+    const regionVar = isAnthropic ? "CLOUD_ML_REGION" : "GOOGLE_CLOUD_LOCATION";
+    if (!project) {
+      throw new Error(`Selected ${route.provider} route requires ${projectVar} (or --vertex-project)`);
+    }
+    if (!region) {
+      throw new Error(`Selected ${route.provider} route requires ${regionVar} (or --vertex-region)`);
+    }
+    // Neither field is a secret — ADC/gcloud does the actual authenticating,
+    // host-side only. `credential`/`broker` exist purely to satisfy this
+    // function's return shape; Sandbox brokering is rejected above, and
+    // setup-time verification skips vertex routes entirely (see
+    // ensureConnectedWorkspace), so broker.header is never sent on the wire.
+    const credentialEnv = route.apiKeyEnv ?? projectVar;
+    return {
+      route: { ...route, apiKeyEnv: credentialEnv, vertexProject: project, vertexRegion: region },
+      credentialEnv,
+      credential: project,
+      environment: isAnthropic
+        ? {
+            CLAUDE_CODE_USE_VERTEX: "1",
+            ANTHROPIC_VERTEX_PROJECT_ID: project,
+            CLOUD_ML_REGION: region,
+          }
+        : {
+            GOOGLE_CLOUD_PROJECT: project,
+            GOOGLE_CLOUD_LOCATION: region,
+          },
+      broker: {
+        host: "aiplatform.googleapis.com",
+        placeholderEnv: credentialEnv,
+        header: { name: "x-vertex-project", value: project },
+      },
+    };
   }
 
   if (route.mode === "gateway") {

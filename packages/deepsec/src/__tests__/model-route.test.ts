@@ -178,4 +178,85 @@ describe("resolveModelRoute", () => {
       ),
     ).rejects.toThrow(/https/);
   });
+
+  it("resolves Claude-on-Vertex from explicit vertexProject/vertexRegion", async () => {
+    const resolved = await resolveModelRoute(
+      { mode: "vertex", provider: "anthropic-vertex", vertexProject: "my-project", vertexRegion: "us-east5" },
+      { agentType: "claude-agent-sdk", env: {} },
+    );
+    expect(resolved.environment).toEqual({
+      CLAUDE_CODE_USE_VERTEX: "1",
+      ANTHROPIC_VERTEX_PROJECT_ID: "my-project",
+      CLOUD_ML_REGION: "us-east5",
+    });
+    expect(resolved.credentialEnv).toBe("ANTHROPIC_VERTEX_PROJECT_ID");
+  });
+
+  it("falls back to ambient ANTHROPIC_VERTEX_PROJECT_ID/CLOUD_ML_REGION for Claude-on-Vertex", async () => {
+    const resolved = await resolveModelRoute(
+      { mode: "vertex", provider: "anthropic-vertex" },
+      {
+        agentType: "claude-agent-sdk",
+        env: { ANTHROPIC_VERTEX_PROJECT_ID: "env-project", CLOUD_ML_REGION: "europe-west1" },
+      },
+    );
+    expect(resolved.environment.ANTHROPIC_VERTEX_PROJECT_ID).toBe("env-project");
+    expect(resolved.environment.CLOUD_ML_REGION).toBe("europe-west1");
+  });
+
+  it("rejects anthropic-vertex for an agent other than claude", async () => {
+    await expect(
+      resolveModelRoute(
+        { mode: "vertex", provider: "anthropic-vertex", vertexProject: "p", vertexRegion: "r" },
+        { agentType: "pi", env: {} },
+      ),
+    ).rejects.toThrow(/require --agent claude/);
+  });
+
+  it("resolves Gemini-on-Vertex (google-vertex) for --agent pi", async () => {
+    const resolved = await resolveModelRoute(
+      { mode: "vertex", provider: "google-vertex", vertexProject: "my-project", vertexRegion: "us-central1" },
+      { agentType: "pi", env: {} },
+    );
+    expect(resolved.environment).toEqual({
+      GOOGLE_CLOUD_PROJECT: "my-project",
+      GOOGLE_CLOUD_LOCATION: "us-central1",
+    });
+  });
+
+  it("rejects google-vertex for an agent other than pi", async () => {
+    await expect(
+      resolveModelRoute(
+        { mode: "vertex", provider: "google-vertex", vertexProject: "p", vertexRegion: "r" },
+        { agentType: "claude-agent-sdk", env: {} },
+      ),
+    ).rejects.toThrow(/require --agent pi/);
+  });
+
+  it("requires a project for a vertex route", async () => {
+    await expect(
+      resolveModelRoute(
+        { mode: "vertex", provider: "anthropic-vertex", vertexRegion: "us-east5" },
+        { agentType: "claude-agent-sdk", env: {} },
+      ),
+    ).rejects.toThrow(/ANTHROPIC_VERTEX_PROJECT_ID/);
+  });
+
+  it("requires a region for a vertex route", async () => {
+    await expect(
+      resolveModelRoute(
+        { mode: "vertex", provider: "google-vertex", vertexProject: "p" },
+        { agentType: "pi", env: {} },
+      ),
+    ).rejects.toThrow(/GOOGLE_CLOUD_LOCATION/);
+  });
+
+  it("rejects a vertex route inside Sandbox", async () => {
+    await expect(
+      resolveModelRoute(
+        { mode: "vertex", provider: "anthropic-vertex", vertexProject: "p", vertexRegion: "r" },
+        { agentType: "claude-agent-sdk", env: {}, inSandbox: true },
+      ),
+    ).rejects.toThrow(/not yet.*supported in Vercel Sandbox/);
+  });
 });

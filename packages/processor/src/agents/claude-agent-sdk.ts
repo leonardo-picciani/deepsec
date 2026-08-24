@@ -132,14 +132,22 @@ export function buildClaudeEnv(): Record<string, string> {
   // Forward only the credential routing pair the SDK needs to auth.
   // ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL is the gateway pair;
   // ANTHROPIC_API_KEY covers direct-Anthropic. CLAUDE_CODE_OAUTH_TOKEN
-  // is the subscription-mode token. Forwarding only these (rather
-  // than wholesale process.env) means the agent's Bash sees just
-  // these specific values — no GITHUB_TOKEN, AWS_*, etc.
+  // is the subscription-mode token. CLAUDE_CODE_USE_VERTEX +
+  // ANTHROPIC_VERTEX_PROJECT_ID + CLOUD_ML_REGION select Claude-on-Vertex
+  // (the SDK's own native support); GOOGLE_APPLICATION_CREDENTIALS points
+  // at an optional service-account key file for it (omit to use gcloud
+  // ADC). Forwarding only these (rather than wholesale process.env) means
+  // the agent's Bash sees just these specific values — no GITHUB_TOKEN,
+  // AWS_*, etc.
   for (const k of [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_BASE_URL",
     "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_VERTEX",
+    "ANTHROPIC_VERTEX_PROJECT_ID",
+    "CLOUD_ML_REGION",
+    "GOOGLE_APPLICATION_CREDENTIALS",
   ]) {
     const v = process.env[k];
     if (typeof v === "string") env[k] = v;

@@ -131,11 +131,13 @@ export async function ensureConnectedWorkspace(
   // Link success is not enough: the credential must still be available now.
   assertSandboxCredential({ env });
 
-  if (options.modelRoute.mode === "local") {
+  if (options.modelRoute.mode === "local" || options.modelRoute.mode === "vertex") {
     // Local subscriptions delegate model auth to the machine-wide
-    // claude/codex/pi logins. There is no credential to resolve, apply to
-    // env, or verify — the agent SDK errors clearly at first call if the
-    // machine login is actually missing.
+    // claude/codex/pi logins, and Vertex routes to host-local ADC/gcloud
+    // credentials. Neither has a static credential to resolve, apply to
+    // env, or verify with an authenticated HTTP request here — the agent
+    // SDK errors clearly at first call if the login/ADC is actually
+    // missing or misconfigured.
     const verification: ConnectionVerificationCheckpoint = {
       project: platform.project,
       route: options.modelRoute,

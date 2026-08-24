@@ -125,8 +125,9 @@ export async function applySelectedModelRoute(
   route: ModelRoute,
   agentType: string,
   env: NodeJS.ProcessEnv = process.env,
+  options: { inSandbox?: boolean } = {},
 ): Promise<ResolvedModelRoute> {
-  const resolved = await resolveModelRoute(route, { agentType, env });
+  const resolved = await resolveModelRoute(route, { agentType, env, inSandbox: options.inSandbox });
   applyResolvedModelRoute(resolved, env);
   return resolved;
 }
@@ -158,7 +159,7 @@ export async function applyConfiguredModelRoute(
   if (route.mode === "gateway" && !env.AI_GATEWAY_API_KEY && !env.VERCEL_OIDC_TOKEN) {
     return undefined;
   }
-  return applySelectedModelRoute(route, agentType, env);
+  return applySelectedModelRoute(route, agentType, env, { inSandbox: options.inSandbox });
 }
 
 function isCodex(agentType: string | undefined): boolean {
@@ -282,6 +283,26 @@ export function assertAgentCredential(
           : "OPENAI_API_KEY");
     if (process.env[keyEnv]) return;
     throw new Error(`Selected ${options.modelRoute.provider} model route requires ${keyEnv}`);
+  }
+
+  // Vertex routes have no ad-hoc --ai-* CLI flag equivalent (project/region
+  // aren't a single bearer credential), so the only way they're ever
+  // configured is a persisted route rehydrated by applyConfiguredModelRoute
+  // earlier in the same command — which, on success, leaves exactly these
+  // env vars set. Recognize that directly rather than widening the generic
+  // branch above to read getConfig() itself, which would also change
+  // behavior for the far more common gateway/direct persisted routes (see
+  // the scaffold-only-Gateway-default comment in applyConfiguredModelRoute).
+  if (isPi(agentType) && process.env.GOOGLE_CLOUD_PROJECT && process.env.GOOGLE_CLOUD_LOCATION) {
+    return;
+  }
+  if (
+    !isPi(agentType) &&
+    !isCodex(agentType) &&
+    process.env.CLAUDE_CODE_USE_VERTEX &&
+    process.env.ANTHROPIC_VERTEX_PROJECT_ID
+  ) {
+    return;
   }
 
   if (isCodex(agentType)) {

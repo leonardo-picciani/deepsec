@@ -68,6 +68,55 @@ async function promptAzureAiFoundry(
   };
 }
 
+async function promptClaudeOnVertex(
+  prompt: ReturnType<typeof createInterface>,
+): Promise<InteractiveModelChoice> {
+  const projectAnswer = await prompt.question("Google Cloud project id: ");
+  const vertexProject = projectAnswer.trim();
+  if (!vertexProject) throw new Error("Google Cloud project id is required");
+  const regionAnswer = await prompt.question("Google Cloud region [us-east5]: ");
+  const vertexRegion = regionAnswer.trim() || "us-east5";
+  console.log(
+    "  Requires `gcloud auth application-default login` (or GOOGLE_APPLICATION_CREDENTIALS\n" +
+      "  pointing at a service-account key) and Claude access enabled in Vertex Model Garden.",
+  );
+  return {
+    route: {
+      mode: "vertex",
+      provider: "anthropic-vertex",
+      apiKeyEnv: "ANTHROPIC_VERTEX_PROJECT_ID",
+      vertexProject,
+      vertexRegion,
+    },
+    defaultAgent: "claude",
+  };
+}
+
+async function promptGeminiOnVertex(
+  prompt: ReturnType<typeof createInterface>,
+): Promise<InteractiveModelChoice> {
+  const projectAnswer = await prompt.question("Google Cloud project id: ");
+  const vertexProject = projectAnswer.trim();
+  if (!vertexProject) throw new Error("Google Cloud project id is required");
+  const regionAnswer = await prompt.question("Google Cloud region [us-central1]: ");
+  const vertexRegion = regionAnswer.trim() || "us-central1";
+  console.log(
+    "  Requires `gcloud auth application-default login` (or GOOGLE_APPLICATION_CREDENTIALS\n" +
+      "  pointing at a service-account key). Pick a Gemini model id from Pi's built-in\n" +
+      "  google-vertex catalog when prompted for --model.",
+  );
+  return {
+    route: {
+      mode: "vertex",
+      provider: "google-vertex",
+      apiKeyEnv: "GOOGLE_CLOUD_PROJECT",
+      vertexProject,
+      vertexRegion,
+    },
+    defaultAgent: "pi",
+  };
+}
+
 export async function promptForModelRoute(): Promise<InteractiveModelChoice> {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   try {
@@ -78,11 +127,15 @@ export async function promptForModelRoute(): Promise<InteractiveModelChoice> {
     console.log("  4. Use local subscriptions (claude/codex already logged in on this machine)");
     console.log("  5. A local model server (Ollama, vLLM, llama.cpp, LM Studio, ...)");
     console.log("  6. Microsoft Azure AI Foundry (Azure OpenAI)");
+    console.log("  7. Google Vertex AI — Claude (via --agent claude)");
+    console.log("  8. Google Vertex AI — Gemini (via --agent pi)");
     const answer = (await prompt.question("\nModel access [1]: ")).trim() || "1";
     if (answer === "1") return { route: { mode: "gateway", provider: "vercel" } };
     if (answer === "4") return { route: { mode: "local", provider: "local" } };
     if (answer === "5") return promptLocalModelServer(prompt);
     if (answer === "6") return promptAzureAiFoundry(prompt);
+    if (answer === "7") return promptClaudeOnVertex(prompt);
+    if (answer === "8") return promptGeminiOnVertex(prompt);
     if (answer !== "2" && answer !== "3") throw new Error("Invalid model access selection");
     const openai = answer === "2";
     const defaultEnv = openai ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY";

@@ -70,4 +70,44 @@ describe("promptForModelRoute", () => {
     nextAnswers = ["5", "", "", "not a valid name"];
     await expect(promptForModelRoute()).rejects.toThrow(/valid environment-variable name/);
   });
+
+  it("builds a Claude-on-Vertex route from a project id", async () => {
+    nextAnswers = ["7", "my-gcp-project", ""];
+    const choice = await promptForModelRoute();
+    expect(choice).toEqual({
+      route: {
+        mode: "vertex",
+        provider: "anthropic-vertex",
+        apiKeyEnv: "ANTHROPIC_VERTEX_PROJECT_ID",
+        vertexProject: "my-gcp-project",
+        vertexRegion: "us-east5",
+      },
+      defaultAgent: "claude",
+    });
+  });
+
+  it("rejects an empty project id for Claude-on-Vertex", async () => {
+    nextAnswers = ["7", "  "];
+    await expect(promptForModelRoute()).rejects.toThrow(/project id is required/);
+  });
+
+  it("builds a Gemini-on-Vertex route from a project id and custom region", async () => {
+    nextAnswers = ["8", "my-gcp-project", "europe-west4"];
+    const choice = await promptForModelRoute();
+    expect(choice).toEqual({
+      route: {
+        mode: "vertex",
+        provider: "google-vertex",
+        apiKeyEnv: "GOOGLE_CLOUD_PROJECT",
+        vertexProject: "my-gcp-project",
+        vertexRegion: "europe-west4",
+      },
+      defaultAgent: "pi",
+    });
+  });
+
+  it("rejects an empty project id for Gemini-on-Vertex", async () => {
+    nextAnswers = ["8", ""];
+    await expect(promptForModelRoute()).rejects.toThrow(/project id is required/);
+  });
 });

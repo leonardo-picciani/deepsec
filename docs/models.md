@@ -178,6 +178,12 @@ and
 [Microsoft Azure AI Foundry](vercel-setup.md#microsoft-azure-ai-foundry-azure-openai)
 in [vercel-setup](vercel-setup.md).
 
+Google Vertex AI is its own `--model-auth vertex` mode — Claude via
+`--agent claude` (the Claude Agent SDK's native Vertex support) or Gemini via
+`--agent pi` (Pi's built-in `google-vertex` provider), both authenticating
+through ADC/gcloud rather than a static key. See [Google Vertex
+AI](vercel-setup.md#google-vertex-ai) in [vercel-setup](vercel-setup.md).
+
 ### `claude-sonnet-4-6` for `triage`
 
 Triage buckets findings into P0/P1/P2/skip without re-reading the code.

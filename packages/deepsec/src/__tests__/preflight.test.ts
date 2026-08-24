@@ -82,6 +82,10 @@ describe("assertAgentCredential", () => {
       ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
       AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
       MARTIAN_API_KEY: process.env.MARTIAN_API_KEY,
+      GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
+      GOOGLE_CLOUD_LOCATION: process.env.GOOGLE_CLOUD_LOCATION,
+      CLAUDE_CODE_USE_VERTEX: process.env.CLAUDE_CODE_USE_VERTEX,
+      ANTHROPIC_VERTEX_PROJECT_ID: process.env.ANTHROPIC_VERTEX_PROJECT_ID,
       CLAUDE_HOME: process.env.CLAUDE_HOME,
       CODEX_HOME: process.env.CODEX_HOME,
       PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR,
@@ -92,6 +96,10 @@ describe("assertAgentCredential", () => {
     delete process.env.ANTHROPIC_API_KEY;
     delete process.env.AI_GATEWAY_API_KEY;
     delete process.env.MARTIAN_API_KEY;
+    delete process.env.GOOGLE_CLOUD_PROJECT;
+    delete process.env.GOOGLE_CLOUD_LOCATION;
+    delete process.env.CLAUDE_CODE_USE_VERTEX;
+    delete process.env.ANTHROPIC_VERTEX_PROJECT_ID;
     // Point CLAUDE_HOME / CODEX_HOME and PATH at empty tmp dirs so the
     // suite is hermetic — the dev running tests may have a real
     // ~/.codex/auth.json or `claude` on $PATH, which would cause
@@ -220,6 +228,30 @@ describe("assertAgentCredential", () => {
     const piHome = process.env.PI_CODING_AGENT_DIR!;
     writeFileSync(join(piHome, "auth.json"), "{}");
     expect(() => assertAgentCredential("pi", { inSandbox: true })).toThrow(/AI_GATEWAY_API_KEY/);
+  });
+
+  it("passes for pi when GOOGLE_CLOUD_PROJECT/GOOGLE_CLOUD_LOCATION are set (google-vertex)", () => {
+    process.env.GOOGLE_CLOUD_PROJECT = "my-project";
+    process.env.GOOGLE_CLOUD_LOCATION = "us-central1";
+    expect(() => assertAgentCredential("pi")).not.toThrow();
+  });
+
+  it("requires both GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION for pi", () => {
+    process.env.GOOGLE_CLOUD_PROJECT = "my-project";
+    expect(() => assertAgentCredential("pi")).toThrow(/AI_GATEWAY_API_KEY/);
+  });
+
+  it("passes for claude-agent-sdk when CLAUDE_CODE_USE_VERTEX/ANTHROPIC_VERTEX_PROJECT_ID are set", () => {
+    process.env.CLAUDE_CODE_USE_VERTEX = "1";
+    process.env.ANTHROPIC_VERTEX_PROJECT_ID = "my-project";
+    expect(() => assertAgentCredential("claude-agent-sdk")).not.toThrow();
+  });
+
+  it("does not let a google-vertex signal unlock codex or claude", () => {
+    process.env.GOOGLE_CLOUD_PROJECT = "my-project";
+    process.env.GOOGLE_CLOUD_LOCATION = "us-central1";
+    expect(() => assertAgentCredential("codex")).toThrow(/OPENAI_API_KEY/);
+    expect(() => assertAgentCredential("claude-agent-sdk")).toThrow(/ANTHROPIC_AUTH_TOKEN/);
   });
 });
 
