@@ -171,6 +171,13 @@ Later `process`, `revalidate`, and Sandbox commands resolve the persisted
 route. Per-command `--ai-provider`, `--ai-base-url`, `--ai-api-key-env`, and
 repeatable `--ai-header name=value` remain available as Pi runtime overrides.
 
+A local model server (Ollama, vLLM, llama.cpp, LM Studio) and Microsoft Azure
+AI Foundry work the same way — see
+[Local model server](vercel-setup.md#local-model-server-ollama-vllm-llamacpp-lm-studio)
+and
+[Microsoft Azure AI Foundry](vercel-setup.md#microsoft-azure-ai-foundry-azure-openai)
+in [vercel-setup](vercel-setup.md).
+
 ### `claude-sonnet-4-6` for `triage`
 
 Triage buckets findings into P0/P1/P2/skip without re-reading the code.

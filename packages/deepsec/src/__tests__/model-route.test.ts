@@ -146,6 +146,24 @@ describe("resolveModelRoute", () => {
     expect(resolved.broker.host).toBe("localhost");
   });
 
+  it("resolves an azure-openai-responses route built from a resource name", async () => {
+    const resolved = await resolveModelRoute(
+      {
+        mode: "custom",
+        provider: "azure-openai-responses",
+        apiKeyEnv: "AZURE_OPENAI_API_KEY",
+        baseUrl: "https://my-resource.openai.azure.com/openai/v1",
+        credentialHeader: { name: "Authorization", scheme: "bearer" },
+      },
+      { agentType: "pi", env: { AZURE_OPENAI_API_KEY: "azure-secret" } },
+    );
+    expect(resolved.broker).toEqual({
+      host: "my-resource.openai.azure.com",
+      placeholderEnv: "AZURE_OPENAI_API_KEY",
+      header: { name: "authorization", value: "Bearer azure-secret" },
+    });
+  });
+
   it("still rejects a non-loopback http endpoint", async () => {
     await expect(
       resolveModelRoute(

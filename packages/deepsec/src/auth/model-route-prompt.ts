@@ -3,7 +3,69 @@ import type { ModelRoute } from "./model-route.js";
 
 export interface InteractiveModelChoice {
   route: ModelRoute;
-  defaultAgent?: "codex" | "claude";
+  defaultAgent?: "codex" | "claude" | "pi";
+}
+
+function assertValidEnvName(name: string, label: string): void {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    throw new Error(`${label} must be a valid environment-variable name`);
+  }
+}
+
+async function promptLocalModelServer(
+  prompt: ReturnType<typeof createInterface>,
+): Promise<InteractiveModelChoice> {
+  const baseUrlAnswer = await prompt.question(
+    "Local server base URL [http://127.0.0.1:11434/v1]: ",
+  );
+  const baseUrl = baseUrlAnswer.trim() || "http://127.0.0.1:11434/v1";
+  const providerAnswer = await prompt.question("Provider name [ollama]: ");
+  const provider = providerAnswer.trim() || "ollama";
+  // Most local servers (Ollama, llama.cpp, LM Studio) don't check the key,
+  // but the custom route still requires a non-empty credential env — any
+  // placeholder value works.
+  const envAnswer = await prompt.question(`Credential environment variable [${provider.toUpperCase()}_API_KEY]: `);
+  const apiKeyEnv = envAnswer.trim() || `${provider.toUpperCase()}_API_KEY`;
+  assertValidEnvName(apiKeyEnv, "Credential environment variable");
+  return {
+    route: {
+      mode: "custom",
+      provider,
+      apiKeyEnv,
+      baseUrl,
+      credentialHeader: { name: "Authorization", scheme: "bearer" },
+    },
+    defaultAgent: "pi",
+  };
+}
+
+async function promptAzureAiFoundry(
+  prompt: ReturnType<typeof createInterface>,
+): Promise<InteractiveModelChoice> {
+  const resourceAnswer = await prompt.question(
+    "Azure OpenAI resource name (the <name> in <name>.openai.azure.com): ",
+  );
+  const resourceName = resourceAnswer.trim();
+  if (!resourceName) throw new Error("Azure OpenAI resource name is required");
+  const envAnswer = await prompt.question("Credential environment variable [AZURE_OPENAI_API_KEY]: ");
+  const apiKeyEnv = envAnswer.trim() || "AZURE_OPENAI_API_KEY";
+  assertValidEnvName(apiKeyEnv, "Credential environment variable");
+  return {
+    route: {
+      mode: "custom",
+      // Matches @earendil-works/pi-ai's built-in "azure-openai-responses"
+      // provider id — pi resolves the real Azure model catalog, auth, and
+      // request format for it natively. The apiKeyEnv/credentialHeader
+      // here only satisfy this route's own validation and preflight check;
+      // pi reads AZURE_OPENAI_API_KEY (and AZURE_OPENAI_RESOURCE_NAME /
+      // AZURE_OPENAI_API_VERSION) directly from the environment.
+      provider: "azure-openai-responses",
+      apiKeyEnv,
+      baseUrl: `https://${resourceName}.openai.azure.com/openai/v1`,
+      credentialHeader: { name: "Authorization", scheme: "bearer" },
+    },
+    defaultAgent: "pi",
+  };
 }
 
 export async function promptForModelRoute(): Promise<InteractiveModelChoice> {
@@ -14,17 +76,19 @@ export async function promptForModelRoute(): Promise<InteractiveModelChoice> {
     console.log("  2. My OpenAI API key");
     console.log("  3. My Anthropic API key");
     console.log("  4. Use local subscriptions (claude/codex already logged in on this machine)");
+    console.log("  5. A local model server (Ollama, vLLM, llama.cpp, LM Studio, ...)");
+    console.log("  6. Microsoft Azure AI Foundry (Azure OpenAI)");
     const answer = (await prompt.question("\nModel access [1]: ")).trim() || "1";
     if (answer === "1") return { route: { mode: "gateway", provider: "vercel" } };
     if (answer === "4") return { route: { mode: "local", provider: "local" } };
+    if (answer === "5") return promptLocalModelServer(prompt);
+    if (answer === "6") return promptAzureAiFoundry(prompt);
     if (answer !== "2" && answer !== "3") throw new Error("Invalid model access selection");
     const openai = answer === "2";
     const defaultEnv = openai ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY";
     const envAnswer = await prompt.question(`Credential environment variable [${defaultEnv}]: `);
     const apiKeyEnv = envAnswer.trim() || defaultEnv;
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(apiKeyEnv)) {
-      throw new Error("Credential environment variable must be a valid environment-variable name");
-    }
+    assertValidEnvName(apiKeyEnv, "Credential environment variable");
     return {
       route: {
         mode: "direct",

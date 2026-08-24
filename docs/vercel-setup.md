@@ -153,10 +153,81 @@ MARTIAN_KEY=... npx deepsec init \
 ```
 
 Use `:bearer` for `Authorization: Bearer …` and `:raw` for provider-specific
-raw token headers. HTTP URLs, embedded URL credentials, invalid header names,
-and custom routes for Codex/Claude are rejected.
+raw token headers. Embedded URL credentials, invalid header names, and custom
+routes for Codex/Claude are rejected. HTTP URLs are rejected too, with one
+exception: a loopback URL (`127.0.0.1`, `localhost`, `::1`) is allowed, since
+the credential never leaves the machine — see the next section.
+
+### Local model server (Ollama, vLLM, llama.cpp, LM Studio, ...)
+
+A loopback base URL is exempt from the HTTPS requirement above, so a local
+OpenAI-compatible server plugs into the same `custom` route as any hosted
+provider. Most local servers don't check the key at all — the route still
+requires a non-empty credential env, so any placeholder value works:
+
+```bash
+OLLAMA_API_KEY=local npx deepsec init \
+  --agent pi \
+  --model ollama/qwen3-coder:30b \
+  --model-auth custom \
+  --ai-provider ollama \
+  --ai-base-url http://127.0.0.1:11434/v1 \
+  --ai-api-key-env OLLAMA_API_KEY \
+  --ai-credential-header authorization:bearer
+```
+
+The requested model doesn't need to exist in any built-in catalog — an
+explicit `--ai-provider` + `--ai-base-url` pair registers it as a pass-through
+model automatically. This also works unauthenticated, e.g. against a remote
+vLLM/llama.cpp server reachable over plain HTTP on `127.0.0.1` via an SSH
+tunnel or port-forward.
+
+Interactive `npx deepsec init` offers this as option 5, "A local model
+server".
+
+### Microsoft Azure AI Foundry (Azure OpenAI)
+
+Azure OpenAI's `/openai/v1` endpoint is compatible with this same `custom`
+route. Point it at your resource and let Pi's built-in `azure-openai-responses`
+provider handle auth, model catalog, and request format natively:
+
+```bash
+AZURE_OPENAI_API_KEY=... npx deepsec init \
+  --agent pi \
+  --model azure-openai-responses/gpt-4o \
+  --model-auth custom \
+  --ai-provider azure-openai-responses \
+  --ai-base-url https://<resource>.openai.azure.com/openai/v1 \
+  --ai-api-key-env AZURE_OPENAI_API_KEY \
+  --ai-credential-header authorization:bearer
+```
+
+`AZURE_OPENAI_API_KEY` is read directly by Pi's Azure provider (that's the
+real credential); `--ai-api-key-env`/`--ai-credential-header` here only
+satisfy this route's own validation and the preflight credential check. A
+deployment name that doesn't match a known model id still resolves via the
+same pass-through registration described above — set
+`AZURE_OPENAI_DEPLOYMENT_NAME_MAP` if the deployment name differs from the
+model id you pass to `--model`. `AZURE_OPENAI_API_VERSION` overrides the
+default API version if needed.
+
+Interactive `npx deepsec init` offers this as option 6, "Microsoft Azure AI
+Foundry".
 
 ## Credential brokering in Sandbox
+
+Deepsec resolves the real model credential on the host. A worker receives a
+fixed placeholder environment value and an egress policy limited to the
+selected model host. The Sandbox network transform replaces the placeholder
+header at egress; repository-controlled commands cannot read the real token.
+
+This works for Gateway, direct OpenAI/Anthropic, and custom Pi routes,
+including the Azure AI Foundry preset above. The broker descriptor is kept in
+memory and is not written to detached-run state.
+
+A loopback local model server is host-local by construction and has no
+Sandbox-reachable egress host to broker — run `process`/`revalidate` locally
+when using one, or put a reachable HTTPS endpoint in front of it first.
 
 Deepsec resolves the real model credential on the host. A worker receives a
 fixed placeholder environment value and an egress policy limited to the
