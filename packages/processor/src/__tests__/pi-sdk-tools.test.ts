@@ -212,4 +212,51 @@ describe("Pi model resolution", () => {
       headers: { "x-api-key": "secret" },
     });
   });
+
+  it("resolves a model on a fully custom local endpoint (e.g. Ollama) with no prior catalog", async () => {
+    // Ollama's OpenAI-compatible server needs no credential, so neither
+    // aiApiKeyEnv nor aiCredentialHeader is set here — only provider +
+    // base URL, which is exactly what --model-auth custom --ai-provider
+    // ollama --ai-base-url http://127.0.0.1:11434/v1 produces.
+    const registry = await freshRegistry();
+    const cfg = {
+      aiProvider: "ollama",
+      aiBaseUrl: "http://127.0.0.1:11434/v1",
+      model: "ollama/qwen3-coder:30b",
+    };
+    configureProviderOverrides(registry, cfg);
+    const model = await resolvePiModelWithDynamicGateway(registry, cfg.model, cfg);
+
+    expect(model.provider).toBe("ollama");
+    expect(model.id).toBe("qwen3-coder:30b");
+    expect(model.api).toBe("openai-completions");
+    expect(registry.getRegisteredProviderConfig("ollama")).toMatchObject({
+      baseUrl: "http://127.0.0.1:11434/v1",
+    });
+  });
+
+  it("keeps a previously pass-through-registered custom model when reconfigured for a second one", async () => {
+    const registry = await freshRegistry();
+    configureProviderOverrides(registry, {
+      aiProvider: "ollama",
+      aiBaseUrl: "http://127.0.0.1:11434/v1",
+      model: "ollama/qwen3-coder:30b",
+    });
+    configureProviderOverrides(registry, {
+      aiProvider: "ollama",
+      aiBaseUrl: "http://127.0.0.1:11434/v1",
+      model: "ollama/gemma4:12b",
+    });
+
+    const first = await resolvePiModelWithDynamicGateway(registry, "ollama/qwen3-coder:30b", {
+      aiProvider: "ollama",
+      aiBaseUrl: "http://127.0.0.1:11434/v1",
+    });
+    const second = await resolvePiModelWithDynamicGateway(registry, "ollama/gemma4:12b", {
+      aiProvider: "ollama",
+      aiBaseUrl: "http://127.0.0.1:11434/v1",
+    });
+    expect(first.id).toBe("qwen3-coder:30b");
+    expect(second.id).toBe("gemma4:12b");
+  });
 });

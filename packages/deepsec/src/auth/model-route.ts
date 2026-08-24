@@ -50,6 +50,18 @@ const DEFAULTS: Record<string, { env: string; baseUrl: string }> = {
   },
 };
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+/**
+ * A plain-HTTP loopback base URL (e.g. a local Ollama/vLLM server) is
+ * exempt from the HTTPS requirement below. Same carve-out fx makes for
+ * FX_GATEWAY_BASE_URL: the credential never leaves the machine, so there's
+ * no on-the-wire exposure to guard against.
+ */
+function isLoopbackHttpUrl(url: URL): boolean {
+  return url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
+}
+
 function checkedUrl(value: string, label: string): URL {
   let url: URL;
   try {
@@ -57,7 +69,9 @@ function checkedUrl(value: string, label: string): URL {
   } catch {
     throw new Error(`${label} must be a valid URL`);
   }
-  if (url.protocol !== "https:") throw new Error(`${label} must use https`);
+  if (url.protocol !== "https:" && !isLoopbackHttpUrl(url)) {
+    throw new Error(`${label} must use https (loopback http is allowed for local models)`);
+  }
   if (url.username || url.password) throw new Error(`${label} must not contain credentials`);
   return url;
 }

@@ -113,4 +113,51 @@ describe("resolveModelRoute", () => {
       ),
     ).rejects.toThrow(/https/);
   });
+
+  it("allows a loopback http endpoint for a local model server (e.g. Ollama)", async () => {
+    const resolved = await resolveModelRoute(
+      {
+        mode: "custom",
+        provider: "ollama",
+        apiKeyEnv: "OLLAMA_API_KEY",
+        baseUrl: "http://127.0.0.1:11434/v1",
+        credentialHeader: { name: "Authorization", scheme: "bearer" },
+      },
+      { agentType: "pi", env: { OLLAMA_API_KEY: "ollama-local" } },
+    );
+    expect(resolved.broker).toEqual({
+      host: "127.0.0.1",
+      placeholderEnv: "OLLAMA_API_KEY",
+      header: { name: "authorization", value: "Bearer ollama-local" },
+    });
+  });
+
+  it("allows the localhost hostname spelling for a loopback endpoint", async () => {
+    const resolved = await resolveModelRoute(
+      {
+        mode: "custom",
+        provider: "ollama",
+        apiKeyEnv: "OLLAMA_API_KEY",
+        baseUrl: "http://localhost:11434/v1",
+        credentialHeader: { name: "Authorization", scheme: "bearer" },
+      },
+      { agentType: "pi", env: { OLLAMA_API_KEY: "ollama-local" } },
+    );
+    expect(resolved.broker.host).toBe("localhost");
+  });
+
+  it("still rejects a non-loopback http endpoint", async () => {
+    await expect(
+      resolveModelRoute(
+        {
+          mode: "custom",
+          provider: "ollama",
+          apiKeyEnv: "OLLAMA_API_KEY",
+          baseUrl: "http://192.168.1.50:11434/v1",
+          credentialHeader: { name: "Authorization", scheme: "bearer" },
+        },
+        { agentType: "pi", env: { OLLAMA_API_KEY: "ollama-local" } },
+      ),
+    ).rejects.toThrow(/https/);
+  });
 });

@@ -381,9 +381,59 @@ export function configureProviderOverrides(registry: ModelRegistry, cfg: PiAgent
     }
   }
   if (Object.keys(headers).length > 0) override.headers = headers;
+  // An explicit provider + base URL (e.g. a local Ollama/vLLM server, or
+  // any other OpenAI-compatible host that isn't one of pi's builtin
+  // catalogs) has no model list pi already knows about. Register the
+  // requested model as a pass-through so `find(provider, modelId)`
+  // succeeds instead of failing with "Pi model not found" — same fallback
+  // shape as the gateway's own createGatewayPassThroughModel, just
+  // resolved eagerly here since the base URL makes the provider identity
+  // unambiguous. Existing models for the provider (if any) are preserved
+  // alongside the pass-through entry.
+  if (cfg.aiProvider && cfg.aiBaseUrl) {
+    const requestedModel = cfg.model ?? DEFAULT_MODEL;
+    const modelId = requestedModel.startsWith(`${provider}/`)
+      ? requestedModel.slice(provider.length + 1)
+      : requestedModel;
+    if (!registry.find(provider, modelId)) {
+      const existingModels = registry
+        .getAll()
+        .filter((model) => model.provider === provider)
+        .map(piModelToProviderModelConfig);
+      override.models = dedupeProviderModels([
+        ...existingModels,
+        createCustomPassThroughModel(modelId),
+      ]);
+    }
+  }
   if (Object.keys(override).length > 0) {
     registry.registerProvider(provider, override);
   }
+}
+
+/**
+ * Conservative defaults for a model on a fully custom endpoint (local
+ * server or third-party OpenAI-compatible host): no cost data to report,
+ * a modest context/output budget, and the near-universal Chat Completions
+ * wire format. `--ai-header`/model-level `compat` flags cover providers
+ * that need something other than these defaults.
+ */
+function createCustomPassThroughModel(modelId: string): PiProviderModelConfig {
+  return {
+    id: modelId,
+    name: modelId,
+    api: "openai-completions",
+    reasoning: false,
+    input: ["text"],
+    cost: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    },
+    contextWindow: 128_000,
+    maxTokens: 8_192,
+  };
 }
 
 function createGatewayPassThroughModel(modelId: string): PiProviderModelConfig {
